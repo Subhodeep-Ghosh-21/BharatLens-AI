@@ -63,6 +63,13 @@ class _PackSureHomeState extends State<PackSureHome> {
   String _lastSpokenText = '';
   final List<ScanResult> _history = [];
 
+  // User Profile fields
+  String _userName = '';
+  String _userAge = '';
+  String _userHeight = '';
+  String _userWeight = '';
+  String _userAllergies = '';
+
   @override
   void initState() {
     super.initState();
@@ -94,6 +101,11 @@ class _PackSureHomeState extends State<PackSureHome> {
     _locale = p.getString('locale') ?? 'en-US';
     _ttsOn = p.getBool('tts') ?? true;
     _voiceOn = p.getBool('voice') ?? true;
+    _userName = p.getString('user_name') ?? '';
+    _userAge = p.getString('user_age') ?? '';
+    _userHeight = p.getString('user_height') ?? '';
+    _userWeight = p.getString('user_weight') ?? '';
+    _userAllergies = p.getString('user_allergies') ?? '';
     if (mounted) setState(() {});
     await _configureTts();
   }
@@ -104,6 +116,11 @@ class _PackSureHomeState extends State<PackSureHome> {
     await p.setString('locale', _locale);
     await p.setBool('tts', _ttsOn);
     await p.setBool('voice', _voiceOn);
+    await p.setString('user_name', _userName);
+    await p.setString('user_age', _userAge);
+    await p.setString('user_height', _userHeight);
+    await p.setString('user_weight', _userWeight);
+    await p.setString('user_allergies', _userAllergies);
   }
 
   Future<void> _configureTts() async {
@@ -267,17 +284,35 @@ class _PackSureHomeState extends State<PackSureHome> {
       found: found, missing: missing);
   }
 
+
   Future<void> _openBarcodeScanner() async {
-    await Navigator.push(
+    final profile = {
+      'name': _userName,
+      'age': _userAge,
+      'height': _userHeight,
+      'weight': _userWeight,
+      'allergies': _userAllergies,
+    };
+
+    await _say(
+      'Barcode scanner is opening. '
+          'Point your camera at the barcode on the food package.',
+    );
+
+    if (!mounted) return;
+
+    await Navigator.push<void>(
       context,
       MaterialPageRoute<void>(
         builder: (context) => BarcodeScannerScreen(
           language: _language,
           speak: _say,
+          userProfile: profile,
         ),
       ),
     );
   }
+
 
   Future<void> _voiceCommand() async {
     if (!_voiceOn) {
@@ -297,16 +332,19 @@ class _PackSureHomeState extends State<PackSureHome> {
     );
 
     await _speech.listen(
-      localeId: _locale,
-      listenFor: const Duration(seconds: 8),
-      pauseFor: const Duration(seconds: 2),
-      onResult: (r) {
-        if (r.finalResult) {
-          _handleCommand(r.recognizedWords.toLowerCase());
+      onResult: (result) {
+        if (result.finalResult) {
+          _handleCommand(result.recognizedWords.toLowerCase());
         }
       },
+      listenOptions: stt.SpeechListenOptions(
+        localeId: _locale,
+        listenFor: const Duration(seconds: 30),
+        pauseFor: const Duration(seconds: 3),
+      ),
     );
   }
+
 
   Future<void> _handleCommand(String c) async {
     if (c.contains('scan')) { await _scan(ImageSource.camera); }
@@ -323,6 +361,89 @@ class _PackSureHomeState extends State<PackSureHome> {
     } else {
       await _say('Command not recognized. Try scan, repeat, price, quantity, warnings, or help.');
     }
+  }
+
+  void _showProfileDialog() {
+    final nameController = TextEditingController(text: _userName);
+    final ageController = TextEditingController(text: _userAge);
+    final heightController = TextEditingController(text: _userHeight);
+    final weightController = TextEditingController(text: _userWeight);
+    final allergiesController = TextEditingController(text: _userAllergies);
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(ctx).viewInsets.bottom,
+          left: 20,
+          right: 20,
+          top: 20,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('User Health Profile', style: Theme.of(ctx).textTheme.headlineSmall),
+              const SizedBox(height: 8),
+              const Text('Enter your details for personalized food health and allergy checking.'),
+              const SizedBox(height: 16),
+              TextField(
+                controller: nameController,
+                decoration: const InputDecoration(labelText: 'Your Name', border: OutlineInputBorder()),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: ageController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Age (years)', border: OutlineInputBorder()),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: heightController,
+                keyboardType: TextInputType.text,
+                decoration: const InputDecoration(labelText: 'Height (e.g. 170 cm)', border: OutlineInputBorder()),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: weightController,
+                keyboardType: TextInputType.text,
+                decoration: const InputDecoration(labelText: 'Weight (e.g. 65 kg)', border: OutlineInputBorder()),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: allergiesController,
+                decoration: const InputDecoration(labelText: 'Allergies (comma separated, e.g. peanuts, dairy, gluten)', border: OutlineInputBorder()),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: () async {
+                    setState(() {
+                      _userName = nameController.text.trim();
+                      _userAge = ageController.text.trim();
+                      _userHeight = heightController.text.trim();
+                      _userWeight = weightController.text.trim();
+                      _userAllergies = allergiesController.text.trim();
+                    });
+                    _savePrefs();
+                    if (!ctx.mounted) return;
+                    Navigator.pop(ctx);
+                    await _say('User profile saved successfully. Ready for personalized scanning.');
+                  },
+                  icon: const Icon(Icons.save),
+                  label: const Text('Save Profile'),
+                ),
+              ),
+              const SizedBox(height: 20),
+            ],
+          ),
+        ),
+      ),
+    );
+    _say('User health profile screen opened.');
   }
 
   void _showHistory() {
@@ -392,6 +513,9 @@ class _PackSureHomeState extends State<PackSureHome> {
   Widget build(BuildContext context) {
     final r = _result;
     return Scaffold(appBar: AppBar(title: const Text('PackSureAI'), actions: [
+      IconButton(tooltip: 'User profile',
+          onPressed: _showProfileDialog,
+          icon: const Icon(Icons.person)),
       IconButton(tooltip: 'Accessibility settings',
           onPressed: _showSettings,
           icon: const Icon(Icons.accessibility_new)),
@@ -411,13 +535,18 @@ class _PackSureHomeState extends State<PackSureHome> {
         ])),
       ]))),
       const SizedBox(height: 12),
+      _button('User Health Profile',
+          'Enter name, age, height, weight, and allergies for personalized checks.',
+          Icons.person, _showProfileDialog,
+          primary: true),
+      const SizedBox(height: 8),
       _button('Scan Product with Camera',
           'Opens the camera to take a clear photo of the product label.',
           Icons.camera_alt, _busy ? null : () => _scan(ImageSource.camera),
           primary: true),
           const SizedBox(height: 8),
       _button('Scan Barcode',
-          'Scan a food product barcode to retrieve available product information.',
+          'Scan a food product barcode to retrieve available product information and personalized health analysis.',
           Icons.qr_code_scanner, _busy ? null : _openBarcodeScanner,
           ),
       const SizedBox(height: 8),
