@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 class FoodProductApiService {
-  static const Duration _timeout = Duration(seconds: 12);
+  static const Duration _timeout = Duration(seconds: 10);
 
   static const Map<String, String> _headers = {
     'User-Agent': 'PackSureAI/1.0 (Flutter mobile app; food safety screening)',
@@ -25,17 +25,29 @@ class FoodProductApiService {
     Map<String, dynamic>? foundProduct;
     String? matchedCandidate;
 
-    // Phase 1: Try Open Food Facts & Open Facts Family (Food, Beauty, Products)
+    // Phase 1: Try Open Food Facts & Open Facts Family (Food, Beauty, Products, Pet Food, Regional Nodes)
     for (final candidate in candidates) {
       foundProduct = await _lookupOpenFoodFactsFamily(candidate, language);
       if (foundProduct != null) {
         matchedCandidate = candidate;
-        debugPrint('Product found on Open Food Facts for $candidate');
+        debugPrint('Product found on Open Food Facts Family for $candidate');
         break;
       }
     }
 
-    // Phase 2: Try FoodRepo API if not found yet
+    // Phase 2: Try Open Food Facts Advanced Search API
+    if (foundProduct == null) {
+      for (final candidate in candidates) {
+        foundProduct = await _lookupOpenFoodFactsSearch(candidate);
+        if (foundProduct != null) {
+          matchedCandidate = candidate;
+          debugPrint('Product found on Open Food Facts Search for $candidate');
+          break;
+        }
+      }
+    }
+
+    // Phase 3: Try FoodRepo API (Swiss & European Food Database)
     if (foundProduct == null) {
       for (final candidate in candidates) {
         foundProduct = await _lookupFoodRepo(candidate);
@@ -47,19 +59,31 @@ class FoodProductApiService {
       }
     }
 
-    // Phase 3: Try UPCitemdb if not found yet
+    // Phase 4: Try UPCitemdb Lookup API
     if (foundProduct == null) {
       for (final candidate in candidates) {
         foundProduct = await _lookupUpcItemDb(candidate);
         if (foundProduct != null) {
           matchedCandidate = candidate;
-          debugPrint('Product found on UPCitemdb for $candidate');
+          debugPrint('Product found on UPCitemdb Lookup for $candidate');
           break;
         }
       }
     }
 
-    // Phase 4: Try USDA FoodData Central Direct Barcode Search if not found yet
+    // Phase 5: Try UPCitemdb Search API Fallback
+    if (foundProduct == null) {
+      for (final candidate in candidates) {
+        foundProduct = await _lookupUpcItemDbSearch(candidate);
+        if (foundProduct != null) {
+          matchedCandidate = candidate;
+          debugPrint('Product found on UPCitemdb Search for $candidate');
+          break;
+        }
+      }
+    }
+
+    // Phase 6: Try USDA FoodData Central Direct Barcode Search
     if (foundProduct == null && usdaApiKey.isNotEmpty) {
       for (final candidate in candidates) {
         foundProduct = await _lookupUsdaDirect(candidate, usdaApiKey);
@@ -71,12 +95,24 @@ class FoodProductApiService {
       }
     }
 
+    // Phase 7: Try EANData Open GTIN Database
+    if (foundProduct == null) {
+      for (final candidate in candidates) {
+        foundProduct = await _lookupEanData(candidate);
+        if (foundProduct != null) {
+          matchedCandidate = candidate;
+          debugPrint('Product found on EANData for $candidate');
+          break;
+        }
+      }
+    }
+
     if (foundProduct == null) {
       debugPrint('Product not found in any available barcode database.');
       return null;
     }
 
-    // Phase 5: Fill missing fields (secondary lookup) if needed
+    // Phase 8: Fill missing fields (secondary enrichment lookups across secondary databases)
     final name = _str(foundProduct['product_name']);
     final brand = _str(foundProduct['brands']);
     final image = _str(foundProduct['image_front_url']);
@@ -86,7 +122,7 @@ class FoodProductApiService {
 
     if (isPartial) {
       for (final candidate in candidates) {
-        final secondary = await _lookupUpcItemDb(candidate);
+        final secondary = await _lookupUpcItemDb(candidate) ?? await _lookupFoodRepo(candidate);
         if (secondary != null) {
           _mergeMissingFields(foundProduct, secondary);
           break;
@@ -94,7 +130,7 @@ class FoodProductApiService {
       }
     }
 
-    // Phase 6: Supplementary USDA Nutrition lookup by product name / barcode
+    // Phase 9: Supplementary USDA Nutrition lookup by product name / barcode
     if (usdaApiKey.isNotEmpty) {
       final productName = _str(foundProduct['product_name']);
       if (productName.isNotEmpty) {
@@ -191,7 +227,7 @@ class FoodProductApiService {
     return '$system$manufacturer$itemNumber$check';
   }
 
-  /// Queries Open Food Facts, Open Beauty Facts, Open Products Facts, and regional nodes.
+  /// Queries Open Food Facts, Open Beauty Facts, Open Products Facts, Open Pet Food Facts, and regional nodes.
   static Future<Map<String, dynamic>?> _lookupOpenFoodFactsFamily(
     String barcode,
     String language,
@@ -215,8 +251,13 @@ class FoodProductApiService {
     final hosts = [
       'world.openfoodfacts.org',
       'in.openfoodfacts.org',
+      'us.openfoodfacts.org',
+      'uk.openfoodfacts.org',
+      'fr.openfoodfacts.org',
+      'de.openfoodfacts.org',
       'world.openbeautyfacts.org',
       'world.openproductsfacts.org',
+      'world.openpetfoodfacts.org',
     ];
 
     for (final host in hosts) {
@@ -281,6 +322,33 @@ class FoodProductApiService {
     return null;
   }
 
+  /// Queries Open Food Facts Advanced Search API.
+  static Future<Map<String, dynamic>?> _lookupOpenFoodFactsSearch(String barcode) async {
+    try {
+      final uri = Uri.https('world.openfoodfacts.org', '/api/v2/search', {
+        'code': barcode,
+        'fields':
+            'code,product_name,product_name_en,brands,quantity,ingredients_text,ingredients_text_en,allergens,allergens_en,nutrition_grades,nutriments,image_front_url',
+      });
+
+      final response = await http.get(uri, headers: _headers).timeout(_timeout);
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map && decoded['products'] is List) {
+          final list = decoded['products'] as List;
+          if (list.isNotEmpty && list.first is Map) {
+            final product = Map<String, dynamic>.from(list.first);
+            if (_str(product['product_name']).isNotEmpty || _str(product['brands']).isNotEmpty) {
+              product['data_source'] = 'Open Food Facts Search API';
+              return product;
+            }
+          }
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
   /// Queries FoodRepo API (Swiss & European Food Repo).
   static Future<Map<String, dynamic>?> _lookupFoodRepo(String barcode) async {
     final uri = Uri.https('www.foodrepo.org', '/api/v3/products', {
@@ -327,7 +395,7 @@ class FoodProductApiService {
         'ingredients_text': ingredients,
         'image_front_url': imageUrl,
         'quantity': item['quantity_str'],
-        'data_source': 'FoodRepo',
+        'data_source': 'FoodRepo Database',
         'barcode': barcode,
       };
     } catch (_) {
@@ -377,7 +445,7 @@ class FoodProductApiService {
         'manufacturer': item['manufacturer'],
         'model': item['model'],
         'barcode': barcode,
-        'data_source': 'UPCitemdb',
+        'data_source': 'UPCitemdb Database',
       };
 
       final name = _str(product['product_name']);
@@ -388,6 +456,44 @@ class FoodProductApiService {
     } catch (_) {
       return null;
     }
+  }
+
+  /// Queries UPCitemdb Search API Fallback.
+  static Future<Map<String, dynamic>?> _lookupUpcItemDbSearch(String barcode) async {
+    try {
+      final uri = Uri.https('api.upcitemdb.com', '/prod/trial/search', {
+        's': barcode,
+      });
+
+      final response = await http.get(uri, headers: {
+        'Accept': 'application/json',
+        'Content-Type': 'application/json',
+      }).timeout(_timeout);
+
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map && decoded['items'] is List) {
+          final items = decoded['items'] as List;
+          if (items.isNotEmpty && items.first is Map) {
+            final item = items.first as Map;
+            final title = _str(item['title']);
+            final brand = _str(item['brand']);
+            if (title.isNotEmpty || brand.isNotEmpty) {
+              return {
+                'product_name': title,
+                'brands': brand,
+                'category': item['category'],
+                'description': item['description'],
+                'manufacturer': item['manufacturer'],
+                'data_source': 'UPCitemdb Search API',
+                'barcode': barcode,
+              };
+            }
+          }
+        }
+      }
+    } catch (_) {}
+    return null;
   }
 
   /// Queries USDA Direct Barcode Search.
@@ -431,6 +537,42 @@ class FoodProductApiService {
     } catch (_) {
       return null;
     }
+  }
+
+  /// Queries EANData Open GTIN Database.
+  static Future<Map<String, dynamic>?> _lookupEanData(String barcode) async {
+    try {
+      final uri = Uri.https('eandata.com', '/feed/', {
+        'v': '3',
+        'keycode': '0000000000',
+        'mode': 'json',
+        'find': barcode,
+      });
+
+      final response = await http.get(uri, headers: _headers).timeout(_timeout);
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map && decoded['product'] is Map) {
+          final prod = decoded['product'] as Map;
+          final attrs = prod['attributes'];
+          if (attrs is Map) {
+            final title = _str(attrs['product']);
+            final description = _str(attrs['description']);
+            final category = _str(attrs['category']);
+            if (title.isNotEmpty) {
+              return {
+                'product_name': title,
+                'description': description,
+                'categories': category,
+                'data_source': 'EANData Open Database',
+                'barcode': barcode,
+              };
+            }
+          }
+        }
+      }
+    } catch (_) {}
+    return null;
   }
 
   /// Retrieves USDA Nutrition information.
