@@ -23,19 +23,23 @@ class PackSureApp extends StatelessWidget {
 }
 
 class ScanResult {
-  final String rawText, productName, mrp, quantity, manufacturer, dateInfo;
+  final String rawText, productName, mrp, quantity, manufacturer, dateInfo, healthEvaluation;
   final List<String> found, missing;
-  const ScanResult({required this.rawText, required this.productName, required this.mrp,
-    required this.quantity, required this.manufacturer, required this.dateInfo,
-    required this.found, required this.missing});
+  const ScanResult({
+    required this.rawText,
+    required this.productName,
+    required this.mrp,
+    required this.quantity,
+    required this.manufacturer,
+    required this.dateInfo,
+    required this.found,
+    required this.missing,
+    required this.healthEvaluation,
+  });
+
   String get spoken {
-    final missingText = missing.isEmpty ? 'No basic screening fields were missing from the OCR result.' : 'Not detected: ${missing.join(", ")}.';
-    return 'Scan completed. Product name: $productName. '
-      'Maximum retail price: ${mrp.isEmpty ? "not detected" : mrp}. '
-      'Quantity: ${quantity.isEmpty ? "not detected" : quantity}. '
-      'Manufacturer information: ${manufacturer.isEmpty ? "not detected" : manufacturer}. '
-      'Date information: ${dateInfo.isEmpty ? "not detected" : dateInfo}. $missingText '
-      'This is a basic text screening only. It is not an official legal compliance decision and does not prove that food is safe to eat.';
+    final qty = quantity.isEmpty ? 'not detected' : quantity;
+    return 'Scan completed. Product name: $productName. Quantity: $qty. $healthEvaluation';
   }
 }
 
@@ -69,6 +73,10 @@ class _PackSureHomeState extends State<PackSureHome> {
   String _userHeight = '';
   String _userWeight = '';
   String _userAllergies = '';
+  String _userBloodPressure = '';
+  String _userCholesterol = '';
+  String _userSugarLevel = '';
+  String _userDiet = '';
 
   @override
   void initState() {
@@ -106,6 +114,10 @@ class _PackSureHomeState extends State<PackSureHome> {
     _userHeight = p.getString('user_height') ?? '';
     _userWeight = p.getString('user_weight') ?? '';
     _userAllergies = p.getString('user_allergies') ?? '';
+    _userBloodPressure = p.getString('user_blood_pressure') ?? '';
+    _userCholesterol = p.getString('user_cholesterol') ?? '';
+    _userSugarLevel = p.getString('user_sugar_level') ?? '';
+    _userDiet = p.getString('user_diet') ?? '';
     if (mounted) setState(() {});
     await _configureTts();
   }
@@ -121,6 +133,10 @@ class _PackSureHomeState extends State<PackSureHome> {
     await p.setString('user_height', _userHeight);
     await p.setString('user_weight', _userWeight);
     await p.setString('user_allergies', _userAllergies);
+    await p.setString('user_blood_pressure', _userBloodPressure);
+    await p.setString('user_cholesterol', _userCholesterol);
+    await p.setString('user_sugar_level', _userSugarLevel);
+    await p.setString('user_diet', _userDiet);
   }
 
   Future<void> _configureTts() async {
@@ -255,6 +271,105 @@ class _PackSureHomeState extends State<PackSureHome> {
     }
   }
 
+  List<String> _cleanAllergyTokens(String raw) {
+    if (raw.trim().isEmpty) return [];
+
+    final rawTokens = raw.toLowerCase().split(RegExp(r'[,;]'));
+    final cleaned = <String>[];
+    final noiseWords = RegExp(r'\b(allergy|allergies|intolerance|sensitivity|sensitive|problem|issues|issue|free|diet|disease|type\s*\d*)\b');
+
+    for (var token in rawTokens) {
+      token = token.replaceAll(noiseWords, '').trim();
+      if (token.isEmpty) continue;
+
+      if (token.endsWith('ies')) {
+        cleaned.add('${token.substring(0, token.length - 3)}y');
+      } else if (token.endsWith('es') && token.length > 3) {
+        cleaned.add(token.substring(0, token.length - 2));
+      } else if (token.endsWith('s') && !token.endsWith('ss') && token.length > 3) {
+        cleaned.add(token.substring(0, token.length - 1));
+      }
+      cleaned.add(token);
+    }
+
+    return cleaned.toSet().toList();
+  }
+
+  String _evaluateOcrTextForUser(String text) {
+    final lower = text.toLowerCase();
+    final name = _userName.trim();
+    final greeting = name.isNotEmpty ? '$name, ' : '';
+
+    final allergyTokens = _cleanAllergyTokens(_userAllergies);
+
+    final detectedAllergies = <String>[];
+    for (final allergy in allergyTokens) {
+      final synonyms = BarcodeScannerScreen.allergenSynonyms[allergy] ?? [allergy];
+      bool match = false;
+      for (final s in synonyms) {
+        if (lower.contains(s)) {
+          match = true;
+          break;
+        }
+      }
+      if (match) {
+        detectedAllergies.add(allergy);
+      }
+    }
+
+    if (detectedAllergies.isNotEmpty) {
+      final allergyText = detectedAllergies.join(', ');
+      return '${greeting}this product is NOT safe for your health because it contains $allergyText. Because you have a $allergyText allergy, you cannot eat this.';
+    }
+
+    final healthReasons = <String>[];
+    final healthConditions = <String>[];
+
+    final bp = _userBloodPressure.toLowerCase().trim();
+    final isBpActive = bp.isNotEmpty && !bp.contains('normal') && !bp.contains('low') && bp != 'no' && bp != 'none';
+    if (isBpActive && (lower.contains('salt') || lower.contains('sodium') || lower.contains('salted') || lower.contains('msg'))) {
+      healthReasons.add('high sodium content');
+      healthConditions.add('high blood pressure');
+    }
+
+    final chol = _userCholesterol.toLowerCase().trim();
+    final isCholActive = chol.isNotEmpty && !chol.contains('normal') && chol != 'no' && chol != 'none';
+    if (isCholActive && (lower.contains('saturated fat') || lower.contains('palm oil') || lower.contains('butter') || lower.contains('ghee') || lower.contains('lard') || lower.contains('trans fat') || lower.contains('hydrogenated'))) {
+      healthReasons.add('high saturated fat');
+      healthConditions.add('high cholesterol');
+    }
+
+    final sugar = _userSugarLevel.toLowerCase().trim();
+    final isSugarActive = sugar.isNotEmpty && !sugar.contains('normal') && sugar != 'no' && sugar != 'none';
+    if (isSugarActive && (lower.contains('sugar') || lower.contains('syrup') || lower.contains('glucose') || lower.contains('sucrose') || lower.contains('fructose') || lower.contains('sweetener') || lower.contains('dextrose') || lower.contains('jaggery'))) {
+      healthReasons.add('high sugar content');
+      healthConditions.add('diabetes');
+    }
+
+    final diet = _userDiet.toLowerCase().trim();
+    if (diet.contains('vegan')) {
+      final nonVegan = ['milk', 'dairy', 'butter', 'cheese', 'whey', 'egg', 'meat', 'chicken', 'fish', 'gelatin', 'gelatine', 'honey'];
+      final foundNonVegan = nonVegan.where((item) => lower.contains(item)).toList();
+      if (foundNonVegan.isNotEmpty) {
+        healthReasons.add('non-vegan ingredients (${foundNonVegan.take(2).join(", ")})');
+        healthConditions.add('a vegan diet restriction');
+      }
+    } else if (diet.contains('veg') && !diet.contains('non')) {
+      final nonVeg = ['meat', 'chicken', 'pork', 'beef', 'bacon', 'fish', 'gelatin', 'gelatine', 'carmine'];
+      final foundNonVeg = nonVeg.where((item) => lower.contains(item)).toList();
+      if (foundNonVeg.isNotEmpty) {
+        healthReasons.add('non-vegetarian ingredients (${foundNonVeg.take(2).join(", ")})');
+        healthConditions.add('a vegetarian diet restriction');
+      }
+    }
+
+    if (healthReasons.isNotEmpty && healthConditions.isNotEmpty) {
+      return '${greeting}this product is NOT safe for your health due to ${healthReasons.join(" and ")}. Because you have ${healthConditions.join(" and ")}, you cannot eat this.';
+    }
+
+    return '${greeting}this product is safe for your health based on your profile. You can eat this.';
+  }
+
   ScanResult _analyse(String text) {
     final lines = text.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
     final mrp = RegExp(r'(?:MRP|M\.R\.P\.|MAXIMUM RETAIL PRICE|RETAIL PRICE)\s*[:\-]?\s*(?:RS\.?|₹|INR)?\s*[\d,]+(?:\.\d{1,2})?', caseSensitive: false).firstMatch(text);
@@ -279,9 +394,17 @@ class _PackSureHomeState extends State<PackSureHome> {
       final end = (m.start + 100 < text.length) ? m.start + 100 : text.length;
       return text.substring(m.start, end).replaceAll('\n', ', ').trim();
     }
-    return ScanResult(rawText: text, productName: name, mrp: mrp?.group(0) ?? '',
-      quantity: qty?.group(0) ?? '', manufacturer: context(man), dateInfo: context(date),
-      found: found, missing: missing);
+    return ScanResult(
+      rawText: text,
+      productName: name,
+      mrp: mrp?.group(0) ?? '',
+      quantity: qty?.group(0) ?? '',
+      manufacturer: context(man),
+      dateInfo: context(date),
+      found: found,
+      missing: missing,
+      healthEvaluation: _evaluateOcrTextForUser(text),
+    );
   }
 
 
@@ -292,6 +415,10 @@ class _PackSureHomeState extends State<PackSureHome> {
       'height': _userHeight,
       'weight': _userWeight,
       'allergies': _userAllergies,
+      'bloodPressure': _userBloodPressure,
+      'cholesterol': _userCholesterol,
+      'sugarLevel': _userSugarLevel,
+      'diet': _userDiet,
     };
 
     await _say(
@@ -369,6 +496,10 @@ class _PackSureHomeState extends State<PackSureHome> {
     final heightController = TextEditingController(text: _userHeight);
     final weightController = TextEditingController(text: _userWeight);
     final allergiesController = TextEditingController(text: _userAllergies);
+    final bpController = TextEditingController(text: _userBloodPressure);
+    final cholesterolController = TextEditingController(text: _userCholesterol);
+    final sugarController = TextEditingController(text: _userSugarLevel);
+    final dietController = TextEditingController(text: _userDiet);
 
     showModalBottomSheet<void>(
       context: context,
@@ -413,8 +544,46 @@ class _PackSureHomeState extends State<PackSureHome> {
               ),
               const SizedBox(height: 12),
               TextField(
+                controller: bpController,
+                decoration: const InputDecoration(
+                  labelText: 'Blood Pressure (e.g. High, Normal, 140/90)',
+                  hintText: 'e.g. High / Hypertension',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: cholesterolController,
+                decoration: const InputDecoration(
+                  labelText: 'Cholesterol Level (e.g. High, Normal, 220 mg/dL)',
+                  hintText: 'e.g. High Cholesterol',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: sugarController,
+                decoration: const InputDecoration(
+                  labelText: 'Sugar / Diabetes Status (e.g. High, Diabetic, Normal)',
+                  hintText: 'e.g. Diabetic / High Sugar',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: dietController,
+                decoration: const InputDecoration(
+                  labelText: 'Dietary Preference (e.g. Vegetarian, Vegan, Gluten-Free)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
                 controller: allergiesController,
-                decoration: const InputDecoration(labelText: 'Allergies (comma separated, e.g. peanuts, dairy, gluten)', border: OutlineInputBorder()),
+                decoration: const InputDecoration(
+                  labelText: 'Allergies (comma separated, e.g. peanuts, dairy, gluten)',
+                  border: OutlineInputBorder(),
+                ),
               ),
               const SizedBox(height: 20),
               SizedBox(
@@ -427,6 +596,10 @@ class _PackSureHomeState extends State<PackSureHome> {
                       _userHeight = heightController.text.trim();
                       _userWeight = weightController.text.trim();
                       _userAllergies = allergiesController.text.trim();
+                      _userBloodPressure = bpController.text.trim();
+                      _userCholesterol = cholesterolController.text.trim();
+                      _userSugarLevel = sugarController.text.trim();
+                      _userDiet = dietController.text.trim();
                     });
                     _savePrefs();
                     if (!ctx.mounted) return;

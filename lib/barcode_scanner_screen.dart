@@ -10,6 +10,34 @@ class BarcodeScannerScreen extends StatefulWidget {
   final Future<void> Function(String) speak;
   final Map<String, String> userProfile;
 
+  static final Map<String, List<String>> allergenSynonyms = {
+    'dairy': ['dairy', 'milk', 'butter', 'cheese', 'cream', 'whey', 'casein', 'lactose', 'ghee', 'curd', 'yogurt', 'paneer'],
+    'milk': ['dairy', 'milk', 'butter', 'cheese', 'cream', 'whey', 'casein', 'lactose', 'ghee', 'curd', 'yogurt', 'paneer'],
+    'lactose': ['dairy', 'milk', 'lactose', 'whey', 'cheese', 'cream', 'butter', 'curd', 'yogurt'],
+    'peanut': ['peanut', 'peanuts', 'groundnut', 'groundnuts', 'arachis'],
+    'peanuts': ['peanut', 'peanuts', 'groundnut', 'groundnuts', 'arachis'],
+    'groundnut': ['peanut', 'peanuts', 'groundnut', 'groundnuts'],
+    'gluten': ['gluten', 'wheat', 'barley', 'rye', 'oats', 'semolina', 'maida', 'atta', 'flour'],
+    'wheat': ['gluten', 'wheat', 'semolina', 'maida', 'atta', 'flour'],
+    'egg': ['egg', 'eggs', 'albumin', 'ovalbumin', 'yolk'],
+    'eggs': ['egg', 'eggs', 'albumin', 'ovalbumin', 'yolk'],
+    'soy': ['soy', 'soya', 'lecithin', 'tofu', 'edamame', 'soybean'],
+    'soya': ['soy', 'soya', 'lecithin', 'tofu', 'edamame', 'soybean'],
+    'nut': ['almond', 'walnut', 'cashew', 'pistachio', 'hazelnut', 'macadamia', 'pecan', 'nut', 'nuts'],
+    'nuts': ['almond', 'walnut', 'cashew', 'pistachio', 'hazelnut', 'macadamia', 'pecan', 'nut', 'nuts'],
+    'cashew': ['cashew', 'cashews', 'kaju'],
+    'cashews': ['cashew', 'cashews', 'kaju'],
+    'almond': ['almond', 'almonds', 'badam'],
+    'almonds': ['almond', 'almonds', 'badam'],
+    'fish': ['fish', 'fishes', 'salmon', 'tuna', 'cod', 'anchovy', 'sardine'],
+    'shellfish': ['shrimp', 'prawn', 'prawns', 'crab', 'lobster', 'clam', 'mussel', 'oyster', 'shellfish'],
+    'sugar': ['sugar', 'sugars', 'sucrose', 'glucose', 'fructose', 'syrup', 'jaggery', 'caramel', 'sweetener', 'dextrose', 'maltose'],
+    'salt': ['salt', 'sodium', 'salted', 'sea salt', 'rock salt', 'msg', 'monosodium'],
+    'sodium': ['salt', 'sodium', 'salted', 'sea salt', 'rock salt', 'msg', 'monosodium'],
+    'sesame': ['sesame', 'til'],
+    'mustard': ['mustard', 'rai'],
+  };
+
   const BarcodeScannerScreen({
     super.key,
     required this.language,
@@ -334,80 +362,272 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen>
     return lines.join('\n');
   }
 
+  static final Map<String, List<String>> allergenSynonyms = {
+    'dairy': ['dairy', 'milk', 'butter', 'cheese', 'cream', 'whey', 'casein', 'lactose', 'ghee', 'curd', 'yogurt', 'paneer'],
+    'milk': ['dairy', 'milk', 'butter', 'cheese', 'cream', 'whey', 'casein', 'lactose', 'ghee', 'curd', 'yogurt', 'paneer'],
+    'lactose': ['dairy', 'milk', 'lactose', 'whey', 'cheese', 'cream', 'butter', 'curd', 'yogurt'],
+    'peanut': ['peanut', 'peanuts', 'groundnut', 'groundnuts', 'arachis'],
+    'peanuts': ['peanut', 'peanuts', 'groundnut', 'groundnuts', 'arachis'],
+    'groundnut': ['peanut', 'peanuts', 'groundnut', 'groundnuts'],
+    'gluten': ['gluten', 'wheat', 'barley', 'rye', 'oats', 'semolina', 'maida', 'atta', 'flour'],
+    'wheat': ['gluten', 'wheat', 'semolina', 'maida', 'atta', 'flour'],
+    'egg': ['egg', 'eggs', 'albumin', 'ovalbumin', 'yolk'],
+    'eggs': ['egg', 'eggs', 'albumin', 'ovalbumin', 'yolk'],
+    'soy': ['soy', 'soya', 'lecithin', 'tofu', 'edamame', 'soybean'],
+    'soya': ['soy', 'soya', 'lecithin', 'tofu', 'edamame', 'soybean'],
+    'nut': ['almond', 'walnut', 'cashew', 'pistachio', 'hazelnut', 'macadamia', 'pecan', 'nut', 'nuts'],
+    'nuts': ['almond', 'walnut', 'cashew', 'pistachio', 'hazelnut', 'macadamia', 'pecan', 'nut', 'nuts'],
+    'cashew': ['cashew', 'cashews', 'kaju'],
+    'cashews': ['cashew', 'cashews', 'kaju'],
+    'almond': ['almond', 'almonds', 'badam'],
+    'almonds': ['almond', 'almonds', 'badam'],
+    'fish': ['fish', 'fishes', 'salmon', 'tuna', 'cod', 'anchovy', 'sardine'],
+    'shellfish': ['shrimp', 'prawn', 'prawns', 'crab', 'lobster', 'clam', 'mussel', 'oyster', 'shellfish'],
+    'sugar': ['sugar', 'sugars', 'sucrose', 'glucose', 'fructose', 'syrup', 'jaggery', 'caramel', 'sweetener', 'dextrose', 'maltose'],
+    'salt': ['salt', 'sodium', 'salted', 'sea salt', 'rock salt', 'msg', 'monosodium'],
+    'sodium': ['salt', 'sodium', 'salted', 'sea salt', 'rock salt', 'msg', 'monosodium'],
+    'sesame': ['sesame', 'til'],
+    'mustard': ['mustard', 'rai'],
+  };
+
+  double? _extractNutrient(Map<String, dynamic> product, List<String> keys) {
+    final nutriments = product['nutriments'];
+    if (nutriments is Map) {
+      for (final key in keys) {
+        final variants = [
+          '${key}_100g',
+          '${key}_value',
+          '${key}_serving',
+          key,
+        ];
+        for (final vKey in variants) {
+          final val = nutriments[vKey];
+          if (val != null) {
+            final parsed = double.tryParse(val.toString().replaceAll(RegExp(r'[^\d.]'), ''));
+            if (parsed != null) return parsed;
+          }
+        }
+      }
+    }
+
+    final usda = product['usda_nutrition'];
+    if (usda is Map && usda['nutrients'] is Map) {
+      final nutrients = usda['nutrients'] as Map;
+      for (final key in keys) {
+        for (final entry in nutrients.entries) {
+          final entryKey = entry.key.toString().toLowerCase();
+          if (entryKey.contains(key.toLowerCase())) {
+            final valStr = entry.value.toString().toLowerCase();
+            final parsed = double.tryParse(valStr.replaceAll(RegExp(r'[^\d.]'), ''));
+            if (parsed != null) {
+              if (valStr.contains('mg') && key.contains('sodium')) {
+                return parsed / 1000.0;
+              }
+              return parsed;
+            }
+          }
+        }
+      }
+    }
+
+    return null;
+  }
+
+  List<String> _cleanAllergyTokens(String raw) {
+    if (raw.trim().isEmpty) return [];
+
+    final rawTokens = raw.toLowerCase().split(RegExp(r'[,;]'));
+    final cleaned = <String>[];
+    final noiseWords = RegExp(r'\b(allergy|allergies|intolerance|sensitivity|sensitive|problem|issues|issue|free|diet|disease|type\s*\d*)\b');
+
+    for (var token in rawTokens) {
+      token = token.replaceAll(noiseWords, '').trim();
+      if (token.isEmpty) continue;
+
+      if (token.endsWith('ies')) {
+        cleaned.add('${token.substring(0, token.length - 3)}y');
+      } else if (token.endsWith('es') && token.length > 3) {
+        cleaned.add(token.substring(0, token.length - 2));
+      } else if (token.endsWith('s') && !token.endsWith('ss') && token.length > 3) {
+        cleaned.add(token.substring(0, token.length - 1));
+      }
+      cleaned.add(token);
+    }
+
+    return cleaned.toSet().toList();
+  }
+
+  String _quantity(Map<String, dynamic> product) {
+    final q = product['quantity']?.toString().trim();
+    if (q != null && q.isNotEmpty && q != 'Not available') return q;
+
+    final pq = product['product_quantity']?.toString().trim();
+    final pqu = product['product_quantity_unit']?.toString().trim() ?? '';
+    if (pq != null && pq.isNotEmpty) {
+      return '$pq $pqu'.trim();
+    }
+
+    final ss = product['serving_size']?.toString().trim();
+    if (ss != null && ss.isNotEmpty) return ss;
+
+    return 'Not specified';
+  }
+
+  String _getAllScannedProductText(Map<String, dynamic> product) {
+    final buffer = StringBuffer();
+    void add(dynamic val) {
+      if (val == null) return;
+      if (val is String && val.trim().isNotEmpty) {
+        buffer.write(' ');
+        buffer.write(val.trim());
+      } else if (val is List) {
+        buffer.write(' ');
+        buffer.write(val.join(' '));
+      } else if (val is Map) {
+        val.forEach((k, v) => add(v));
+      }
+    }
+
+    add(product['product_name']);
+    add(product['product_name_en']);
+    add(product['brands']);
+    add(product['ingredients_text']);
+    add(product['ingredients_text_en']);
+    add(product['ingredients_tags']);
+    add(product['allergens']);
+    add(product['allergens_en']);
+    add(product['allergens_tags']);
+    add(product['categories']);
+    add(product['description']);
+    add(product['food_groups']);
+    add(product['usda_nutrition']);
+
+    return buffer.toString().toLowerCase();
+  }
+
   String _evaluateFoodForUser(Map<String, dynamic> product) {
     final name = widget.userProfile['name']?.trim() ?? '';
-    final allergiesStr = widget.userProfile['allergies']?.toLowerCase().trim() ?? '';
+    final allergiesStr = widget.userProfile['allergies']?.trim() ?? '';
+    final bp = widget.userProfile['bloodPressure']?.toLowerCase().trim() ?? '';
+    final cholesterolStr = widget.userProfile['cholesterol']?.toLowerCase().trim() ?? '';
+    final sugarLevel = widget.userProfile['sugarLevel']?.toLowerCase().trim() ?? '';
+    final diet = widget.userProfile['diet']?.toLowerCase().trim() ?? '';
 
-    final ingredients = _ingredients(product).toLowerCase();
-    final allergens = _allergens(product).toLowerCase();
-    final productName = _name(product).toLowerCase();
+    final fullText = _getAllScannedProductText(product);
 
-    final allergyList = allergiesStr.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+    final allergyTokens = _cleanAllergyTokens(allergiesStr);
 
     final detectedAllergies = <String>[];
-    for (final allergy in allergyList) {
-      if (allergy.isNotEmpty && (ingredients.contains(allergy) || allergens.contains(allergy) || productName.contains(allergy))) {
+    for (final allergy in allergyTokens) {
+      if (allergy.isEmpty) continue;
+
+      final termsToSearch = allergenSynonyms[allergy] ?? [allergy];
+      bool match = false;
+      for (final term in termsToSearch) {
+        if (fullText.contains(term)) {
+          match = true;
+          break;
+        }
+      }
+      if (match) {
         detectedAllergies.add(allergy);
       }
     }
 
-    final nutriments = product['nutriments'];
-    double? sugars;
-    double? sodium;
-    if (nutriments is Map) {
-      sugars = double.tryParse(nutriments['sugars_100g']?.toString() ?? '');
-      sodium = double.tryParse(nutriments['sodium_100g']?.toString() ?? '');
-    }
+    final sugars = _extractNutrient(product, ['sugars', 'sugar']);
+    final sodium = _extractNutrient(product, ['sodium']);
+    final salt = _extractNutrient(product, ['salt']);
+    final satFat = _extractNutrient(product, ['saturated-fat', 'sat-fat']);
 
-    final nutriScore = _text(product['nutrition_grades']).toUpperCase();
+    final greeting = name.isNotEmpty ? '$name, ' : '';
 
-    final messages = <String>[];
-
-    if (name.isNotEmpty) {
-      messages.add('Personalized health check for $name:');
-    } else {
-      messages.add('Personalized health check:');
-    }
-
+    // 1. Direct Allergy Match
     if (detectedAllergies.isNotEmpty) {
-      messages.add('⚠️ CRITICAL ALLERGY WARNING: This product contains or mentions ${detectedAllergies.join(", ")} which matches your recorded allergies. Do not consume!');
-    } else if (allergyList.isNotEmpty) {
-      messages.add('✓ No direct matches found for your recorded allergies (${allergyList.join(", ")}). Always check ingredient labels.');
-    } else {
-      messages.add('No user allergies recorded in your profile. Update your profile if you have food allergies.');
+      final allergyText = detectedAllergies.join(", ");
+      return '${greeting}this product is NOT safe for your health because it contains $allergyText. Because you have a $allergyText allergy, you cannot eat this.';
     }
 
-    if (nutriScore == 'A' || nutriScore == 'B') {
-      messages.add('Food Quality: Excellent health rating (Nutri-Score $nutriScore). This is a genuinely good food choice.');
-    } else if (nutriScore == 'C') {
-      messages.add('Food Quality: Moderate health rating (Nutri-Score C). Consume in moderation.');
-    } else if (nutriScore == 'D' || nutriScore == 'E') {
-      messages.add('Food Quality Warning: Poor health rating (Nutri-Score $nutriScore). High in sugar, salt, or calories.');
+    // 2. Specific User Medical Condition Conflicts
+    final healthReasons = <String>[];
+    final healthConditions = <String>[];
+
+    // Blood Pressure / Sodium check
+    final isBpActive = bp.isNotEmpty && !bp.contains('normal') && !bp.contains('low') && bp != 'no' && bp != 'none' && bp != 'ok';
+    if (isBpActive) {
+      final isHighSodium = (sodium != null && sodium > 0.3) || (salt != null && salt > 0.75) || fullText.contains('salt') || fullText.contains('sodium') || fullText.contains('salted') || fullText.contains('msg');
+      if (isHighSodium) {
+        healthReasons.add('high sodium content');
+        healthConditions.add('high blood pressure');
+      }
     }
 
+    // Cholesterol / Saturated Fat check
+    final isCholesterolActive = cholesterolStr.isNotEmpty && !cholesterolStr.contains('normal') && cholesterolStr != 'no' && cholesterolStr != 'none' && cholesterolStr != 'ok';
+    if (isCholesterolActive) {
+      final isHighSatFat = (satFat != null && satFat > 3.0) || fullText.contains('saturated fat') || fullText.contains('palm oil') || fullText.contains('butter') || fullText.contains('ghee') || fullText.contains('lard') || fullText.contains('trans fat') || fullText.contains('hydrogenated') || fullText.contains('margarine');
+      if (isHighSatFat) {
+        healthReasons.add('high saturated fat');
+        healthConditions.add('high cholesterol');
+      }
+    }
+
+    // Sugar / Diabetes check
+    final isSugarActive = sugarLevel.isNotEmpty && !sugarLevel.contains('normal') && sugarLevel != 'no' && sugarLevel != 'none' && sugarLevel != 'ok';
+    if (isSugarActive) {
+      final isHighSugar = (sugars != null && sugars > 5.0) || fullText.contains('sugar') || fullText.contains('syrup') || fullText.contains('glucose') || fullText.contains('sucrose') || fullText.contains('fructose') || fullText.contains('sweetener') || fullText.contains('dextrose') || fullText.contains('jaggery') || fullText.contains('maltose');
+      if (isHighSugar) {
+        healthReasons.add('high sugar content');
+        healthConditions.add('diabetes');
+      }
+    }
+
+    // Dietary Preference check
+    if (diet.contains('vegan')) {
+      final nonVegan = ['milk', 'dairy', 'butter', 'cheese', 'whey', 'egg', 'meat', 'chicken', 'fish', 'gelatin', 'gelatine', 'honey'];
+      final foundNonVegan = nonVegan.where((item) => fullText.contains(item)).toList();
+      if (foundNonVegan.isNotEmpty) {
+        healthReasons.add('non-vegan ingredients (${foundNonVegan.take(2).join(", ")})');
+        healthConditions.add('a vegan diet restriction');
+      }
+    } else if (diet.contains('veg') && !diet.contains('non')) {
+      final nonVeg = ['meat', 'chicken', 'pork', 'beef', 'bacon', 'fish', 'gelatin', 'gelatine', 'carmine'];
+      final foundNonVeg = nonVeg.where((item) => fullText.contains(item)).toList();
+      if (foundNonVeg.isNotEmpty) {
+        healthReasons.add('non-vegetarian ingredients (${foundNonVeg.take(2).join(", ")})');
+        healthConditions.add('a vegetarian diet restriction');
+      }
+    }
+
+    if (healthReasons.isNotEmpty && healthConditions.isNotEmpty) {
+      return '${greeting}this product is NOT safe for your health due to ${healthReasons.join(" and ")}. Because you have ${healthConditions.join(" and ")}, you cannot eat this.';
+    }
+
+    // 3. General Health / Nutritional Warnings
+    final healthWarnings = <String>[];
     if (sugars != null && sugars > 15.0) {
-      messages.add('Sugar alert: High sugar content (${sugars.toStringAsFixed(1)}g per 100g).');
+      healthWarnings.add('high sugar content (${sugars.toStringAsFixed(1)}g per 100g)');
     }
-
     if (sodium != null && sodium > 0.6) {
-      messages.add('Sodium alert: High sodium content (${(sodium * 1000).toStringAsFixed(0)}mg per 100g).');
+      healthWarnings.add('high sodium content');
+    }
+    if (satFat != null && satFat > 5.0) {
+      healthWarnings.add('high saturated fat content');
     }
 
-    return messages.join(' ');
+    if (healthWarnings.isNotEmpty) {
+      return '${greeting}this product is NOT safe for your health due to ${healthWarnings.join(" and ")}. You cannot eat this.';
+    }
+
+    // 4. Safe for user health
+    return '${greeting}this product is safe for your health based on your profile. You can eat this.';
   }
 
   String _speechSummary(Map<String, dynamic> product) {
-    return 'Barcode scan completed. '
-        'Product name: ${_name(product)}. '
-        'Brand: ${_text(product['brands'])}. '
-        'Quantity: ${_text(product['quantity'])}. '
-        'Ingredients: ${_ingredients(product)}. '
-        'Allergens: ${_allergens(product)}. '
-        'Nutrition information: ${_nutrition(product)}. '
-        '${_evaluateFoodForUser(product)} '
-        'This information may be incomplete or outdated. '
-        'Always check the product package. '
-        'This scan does not confirm food safety.';
+    final productName = _name(product);
+    final quantity = _quantity(product);
+    final safetyEvaluation = _evaluateFoodForUser(product);
+
+    return 'Product name: $productName. Quantity: $quantity. $safetyEvaluation';
   }
 
   Widget _detail(String title, String value) {
@@ -586,10 +806,45 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen>
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
               const SizedBox(height: 8),
+              Card(
+                color: _evaluateFoodForUser(product).contains('NOT safe')
+                    ? Colors.red.shade50
+                    : Colors.green.shade50,
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      Icon(
+                        _evaluateFoodForUser(product).contains('NOT safe')
+                            ? Icons.warning_amber_rounded
+                            : Icons.check_circle_outline,
+                        color: _evaluateFoodForUser(product).contains('NOT safe')
+                            ? Colors.red.shade800
+                            : Colors.green.shade800,
+                        size: 32,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          _evaluateFoodForUser(product),
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: _evaluateFoodForUser(product).contains('NOT safe')
+                                ? Colors.red.shade900
+                                : Colors.green.shade900,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
               if (product['data_source'] != null)
                 _detail('Data Source', _text(product['data_source'])),
               _detail('Brand', _text(product['brands'])),
-              _detail('Quantity', _text(product['quantity'])),
+              _detail('Quantity', _quantity(product)),
               _detail('Product Description', _text(product['description'])),
               _detail('Personalized Health & Allergy Analysis', _evaluateFoodForUser(product)),
               _detail('Ingredients', _ingredients(product)),
