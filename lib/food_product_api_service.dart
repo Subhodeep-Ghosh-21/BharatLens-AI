@@ -1,14 +1,25 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 class FoodProductApiService {
-  static const Duration _timeout = Duration(seconds: 10);
+  static const Duration _timeout = Duration(seconds: 6);
 
   static const Map<String, String> _headers = {
     'User-Agent': 'PackSureAI/1.0 (Flutter mobile app; food safety screening)',
     'Accept': 'application/json',
   };
+
+  static const String _offFields =
+      'code,product_name,product_name_en,brands,brands_tags,'
+      'quantity,product_quantity,product_quantity_unit,'
+      'ingredients_text,ingredients_text_en,'
+      'allergens,allergens_en,nutrition_grades,nutrition_data,'
+      'nutriments,categories,labels,packaging,serving_size,'
+      'manufacturing_places,origins,stores,food_groups,'
+      'additives_n,additives_tags,ingredients_analysis_tags,'
+      'image_front_url,nutriscore_data,ecoscore_grade';
 
   /// Main entry point for looking up a product by barcode across multiple databases.
   static Future<Map<String, dynamic>?> lookupBarcode(
@@ -25,83 +36,45 @@ class FoodProductApiService {
     Map<String, dynamic>? foundProduct;
     String? matchedCandidate;
 
-    // Phase 1: Try Open Food Facts & Open Facts Family (Food, Beauty, Products, Pet Food, Regional Nodes)
+    // Phase 1: Try Open Food Facts family (parallelized batches per candidate).
     for (final candidate in candidates) {
       foundProduct = await _lookupOpenFoodFactsFamily(candidate, language);
       if (foundProduct != null) {
         matchedCandidate = candidate;
-        debugPrint('Product found on Open Food Facts Family for $candidate');
+        debugPrint('Product found on Open Food Facts family for $candidate');
         break;
       }
     }
 
-    // Phase 2: Try Open Food Facts Advanced Search API
+    // Phase 2: Try secondary databases in parallel across candidates.
     if (foundProduct == null) {
       for (final candidate in candidates) {
-        foundProduct = await _lookupOpenFoodFactsSearch(candidate);
-        if (foundProduct != null) {
-          matchedCandidate = candidate;
-          debugPrint('Product found on Open Food Facts Search for $candidate');
-          break;
+        final results = await Future.wait<Map<String, dynamic>?>([
+          _lookupOpenFoodFactsSearch(candidate),
+          _lookupFoodRepo(candidate),
+          _lookupUpcItemDb(candidate),
+          if (usdaApiKey.isNotEmpty) _lookupUsdaDirect(candidate, usdaApiKey),
+          _lookupEanData(candidate),
+        ]);
+        for (final item in results) {
+          if (item != null) {
+            foundProduct = item;
+            matchedCandidate = candidate;
+            debugPrint('Product found on ${item['data_source']} for $candidate');
+            break;
+          }
         }
+        if (foundProduct != null) break;
       }
     }
 
-    // Phase 3: Try FoodRepo API (Swiss & European Food Database)
+    // Phase 3: UPCitemdb search fallback (only if nothing else matched).
     if (foundProduct == null) {
-      for (final candidate in candidates) {
-        foundProduct = await _lookupFoodRepo(candidate);
-        if (foundProduct != null) {
-          matchedCandidate = candidate;
-          debugPrint('Product found on FoodRepo for $candidate');
-          break;
-        }
-      }
-    }
-
-    // Phase 4: Try UPCitemdb Lookup API
-    if (foundProduct == null) {
-      for (final candidate in candidates) {
-        foundProduct = await _lookupUpcItemDb(candidate);
-        if (foundProduct != null) {
-          matchedCandidate = candidate;
-          debugPrint('Product found on UPCitemdb Lookup for $candidate');
-          break;
-        }
-      }
-    }
-
-    // Phase 5: Try UPCitemdb Search API Fallback
-    if (foundProduct == null) {
-      for (final candidate in candidates) {
+      for (final candidate in candidates.take(2)) {
         foundProduct = await _lookupUpcItemDbSearch(candidate);
         if (foundProduct != null) {
           matchedCandidate = candidate;
           debugPrint('Product found on UPCitemdb Search for $candidate');
-          break;
-        }
-      }
-    }
-
-    // Phase 6: Try USDA FoodData Central Direct Barcode Search
-    if (foundProduct == null && usdaApiKey.isNotEmpty) {
-      for (final candidate in candidates) {
-        foundProduct = await _lookupUsdaDirect(candidate, usdaApiKey);
-        if (foundProduct != null) {
-          matchedCandidate = candidate;
-          debugPrint('Product found on USDA for $candidate');
-          break;
-        }
-      }
-    }
-
-    // Phase 7: Try EANData Open GTIN Database
-    if (foundProduct == null) {
-      for (final candidate in candidates) {
-        foundProduct = await _lookupEanData(candidate);
-        if (foundProduct != null) {
-          matchedCandidate = candidate;
-          debugPrint('Product found on EANData for $candidate');
           break;
         }
       }
@@ -112,25 +85,26 @@ class FoodProductApiService {
       return null;
     }
 
-    // Phase 8: Fill missing fields (secondary enrichment lookups across secondary databases)
-    final name = _str(foundProduct['product_name']);
-    final brand = _str(foundProduct['brands']);
-    final image = _str(foundProduct['image_front_url']);
-    final ingredients = _str(foundProduct['ingredients_text']);
-
-    final isPartial = name.isEmpty || brand.isEmpty || image.isEmpty || ingredients.isEmpty;
+    // Phase 4: Fill missing fields using secondary enrichment lookups.
+    final isPartial = _str(foundProduct['product_name']).isEmpty ||
+        _str(foundProduct['brands']).isEmpty ||
+        _str(foundProduct['image_front_url']).isEmpty ||
+        _str(foundProduct['ingredients_text']).isEmpty;
 
     if (isPartial) {
-      for (final candidate in candidates) {
-        final secondary = await _lookupUpcItemDb(candidate) ?? await _lookupFoodRepo(candidate);
+      final enrichCode = matchedCandidate ?? candidates.first;
+      final extras = await Future.wait<Map<String, dynamic>?>([
+        _lookupUpcItemDb(enrichCode),
+        _lookupFoodRepo(enrichCode),
+      ]);
+      for (final secondary in extras) {
         if (secondary != null) {
           _mergeMissingFields(foundProduct, secondary);
-          break;
         }
       }
     }
 
-    // Phase 9: Supplementary USDA Nutrition lookup by product name / barcode
+    // Phase 5: Supplementary USDA nutrition lookup by product name / barcode.
     if (usdaApiKey.isNotEmpty) {
       final productName = _str(foundProduct['product_name']);
       if (productName.isNotEmpty) {
@@ -227,7 +201,7 @@ class FoodProductApiService {
     return '$system$manufacturer$itemNumber$check';
   }
 
-  /// Queries Open Food Facts, Open Beauty Facts, Open Products Facts, Open Pet Food Facts, and regional nodes.
+  /// Queries Open Food Facts family hosts in parallel batches so lookups return quickly.
   static Future<Map<String, dynamic>?> _lookupOpenFoodFactsFamily(
     String barcode,
     String language,
@@ -238,71 +212,42 @@ class FoodProductApiService {
             ? 'hi'
             : 'en';
 
-    const fields =
-        'code,product_name,product_name_en,brands,brands_tags,'
-        'quantity,product_quantity,product_quantity_unit,'
-        'ingredients_text,ingredients_text_en,'
-        'allergens,allergens_en,nutrition_grades,nutrition_data,'
-        'nutriments,categories,labels,packaging,serving_size,'
-        'manufacturing_places,origins,stores,food_groups,'
-        'additives_n,additives_tags,ingredients_analysis_tags,'
-        'image_front_url,nutriscore_data,ecoscore_grade';
-
-    final hosts = [
+    // Batch 1: Primary food nodes (highest hit rate for India & global).
+    const primaryHosts = [
       'world.openfoodfacts.org',
       'in.openfoodfacts.org',
       'us.openfoodfacts.org',
       'uk.openfoodfacts.org',
+    ];
+    final primaryMatch = await _firstProductFromHosts(primaryHosts, barcode, lc, version: 2);
+    if (primaryMatch != null) return primaryMatch;
+
+    // Batch 2: Remaining regional & sister Open Facts nodes.
+    const secondaryHosts = [
       'fr.openfoodfacts.org',
       'de.openfoodfacts.org',
       'world.openbeautyfacts.org',
       'world.openproductsfacts.org',
       'world.openpetfoodfacts.org',
     ];
+    final secondaryMatch = await _firstProductFromHosts(secondaryHosts, barcode, lc, version: 2);
+    if (secondaryMatch != null) return secondaryMatch;
 
-    for (final host in hosts) {
-      for (final version in [3, 2, 0]) {
-        try {
-          final path = version == 3
-              ? '/api/v3/product/$barcode.json'
-              : version == 2
-                  ? '/api/v2/product/$barcode'
-                  : '/api/v0/product/$barcode.json';
+    // Batch 3: v0 fallback on global/India nodes (covers older records).
+    final v0Match = await _firstProductFromHosts(
+      const ['world.openfoodfacts.org', 'in.openfoodfacts.org'],
+      barcode,
+      lc,
+      version: 0,
+    );
+    if (v0Match != null) return v0Match;
 
-          final uri = Uri.https(host, path, {
-            'fields': fields,
-            'product_type': 'all',
-            'cc': 'IN',
-            'lc': lc,
-          });
-
-          final response = await http.get(uri, headers: _headers).timeout(_timeout);
-          if (response.statusCode != 200) continue;
-
-          final decoded = jsonDecode(response.body);
-          if (decoded is! Map) continue;
-
-          final data = Map<String, dynamic>.from(decoded);
-          final rawProduct = data['product'];
-
-          if (rawProduct is Map && rawProduct.isNotEmpty) {
-            final product = Map<String, dynamic>.from(rawProduct);
-            final status = data['status'];
-            if (status != 0 && status != 'failure') {
-              product['data_source'] = host;
-              return product;
-            }
-          }
-        } catch (_) {}
-      }
-    }
-
-    // Try CGI search fallback on Open Food Facts
+    // Batch 4: CGI search fallback.
     try {
       final uri = Uri.https('world.openfoodfacts.org', '/cgi/search.pl', {
         'code': barcode,
         'json': 'true',
-        'fields': fields,
+        'fields': _offFields,
       });
 
       final response = await http.get(uri, headers: _headers).timeout(_timeout);
@@ -311,14 +256,71 @@ class FoodProductApiService {
         if (decoded is Map && decoded['products'] is List) {
           final products = decoded['products'] as List;
           if (products.isNotEmpty && products.first is Map) {
-            final product = Map<String, dynamic>.from(products.first);
-            product['data_source'] = 'Open Food Facts Search';
-            return product;
+            final product = Map<String, dynamic>.from(products.first as Map);
+            if (_str(product['product_name']).isNotEmpty ||
+                _str(product['brands']).isNotEmpty) {
+              product['data_source'] = 'Open Food Facts Search';
+              return product;
+            }
           }
         }
       }
     } catch (_) {}
 
+    return null;
+  }
+
+  static Future<Map<String, dynamic>?> _firstProductFromHosts(
+    List<String> hosts,
+    String barcode,
+    String lc, {
+    required int version,
+  }) async {
+    final results = await Future.wait<Map<String, dynamic>?>(
+      hosts.map((host) => _fetchOffHost(host, barcode, lc, version: version)),
+    );
+    for (final product in results) {
+      if (product != null) return product;
+    }
+    return null;
+  }
+
+  static Future<Map<String, dynamic>?> _fetchOffHost(
+    String host,
+    String barcode,
+    String lc, {
+    required int version,
+  }) async {
+    try {
+      final path = version == 2
+          ? '/api/v2/product/$barcode'
+          : '/api/v0/product/$barcode.json';
+
+      final uri = Uri.https(host, path, {
+        'fields': _offFields,
+        'product_type': 'all',
+        'cc': 'IN',
+        'lc': lc,
+      });
+
+      final response = await http.get(uri, headers: _headers).timeout(_timeout);
+      if (response.statusCode != 200) return null;
+
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map) return null;
+
+      final data = Map<String, dynamic>.from(decoded);
+      final rawProduct = data['product'];
+
+      if (rawProduct is Map && rawProduct.isNotEmpty) {
+        final product = Map<String, dynamic>.from(rawProduct);
+        final status = data['status'];
+        if (status != 0 && status != 'failure') {
+          product['data_source'] = host;
+          return product;
+        }
+      }
+    } catch (_) {}
     return null;
   }
 
@@ -337,7 +339,7 @@ class FoodProductApiService {
         if (decoded is Map && decoded['products'] is List) {
           final list = decoded['products'] as List;
           if (list.isNotEmpty && list.first is Map) {
-            final product = Map<String, dynamic>.from(list.first);
+            final product = Map<String, dynamic>.from(list.first as Map);
             if (_str(product['product_name']).isNotEmpty || _str(product['brands']).isNotEmpty) {
               product['data_source'] = 'Open Food Facts Search API';
               return product;
@@ -370,14 +372,14 @@ class FoodProductApiService {
 
       final nameMap = item['name_translations'];
       String productName = '';
-      if (nameMap is Map) {
-        productName = nameMap['en'] ?? nameMap['de'] ?? nameMap['fr'] ?? nameMap.values.firstOrNull ?? '';
+      if (nameMap is Map && nameMap.isNotEmpty) {
+        productName = _str(nameMap['en'] ?? nameMap['de'] ?? nameMap['fr'] ?? nameMap.values.first);
       }
 
       final ingMap = item['ingredients_translations'];
       String ingredients = '';
-      if (ingMap is Map) {
-        ingredients = ingMap['en'] ?? ingMap['de'] ?? ingMap['fr'] ?? ingMap.values.firstOrNull ?? '';
+      if (ingMap is Map && ingMap.isNotEmpty) {
+        ingredients = _str(ingMap['en'] ?? ingMap['de'] ?? ingMap['fr'] ?? ingMap.values.first);
       }
 
       final images = item['images'];
@@ -410,7 +412,7 @@ class FoodProductApiService {
     });
 
     try {
-      final response = await http.get(uri, headers: {
+      final response = await http.get(uri, headers: const {
         'Accept': 'application/json',
         'Content-Type': 'application/json',
       }).timeout(_timeout);
@@ -448,9 +450,9 @@ class FoodProductApiService {
         'data_source': 'UPCitemdb Database',
       };
 
-      final name = _str(product['product_name']);
-      final brand = _str(product['brands']);
-      if (name.isEmpty && brand.isEmpty) return null;
+      if (_str(product['product_name']).isEmpty && _str(product['brands']).isEmpty) {
+        return null;
+      }
 
       return product;
     } catch (_) {
@@ -465,7 +467,7 @@ class FoodProductApiService {
         's': barcode,
       });
 
-      final response = await http.get(uri, headers: {
+      final response = await http.get(uri, headers: const {
         'Accept': 'application/json',
         'Content-Type': 'application/json',
       }).timeout(_timeout);
@@ -482,7 +484,7 @@ class FoodProductApiService {
               return {
                 'product_name': title,
                 'brands': brand,
-                'category': item['category'],
+                'categories': item['category'],
                 'description': item['description'],
                 'manufacturer': item['manufacturer'],
                 'data_source': 'UPCitemdb Search API',
@@ -522,15 +524,12 @@ class FoodProductApiService {
       if (food is! Map) return null;
 
       final description = _str(food['description']);
-      final brandOwner = _str(food['brandOwner']);
-      final ingredients = _str(food['ingredients']);
-
       if (description.isEmpty) return null;
 
       return {
         'product_name': description,
-        'brands': brandOwner,
-        'ingredients_text': ingredients,
+        'brands': _str(food['brandOwner']),
+        'ingredients_text': _str(food['ingredients']),
         'data_source': 'USDA FoodData Central',
         'barcode': barcode,
       };
@@ -557,13 +556,11 @@ class FoodProductApiService {
           final attrs = prod['attributes'];
           if (attrs is Map) {
             final title = _str(attrs['product']);
-            final description = _str(attrs['description']);
-            final category = _str(attrs['category']);
             if (title.isNotEmpty) {
               return {
                 'product_name': title,
-                'description': description,
-                'categories': category,
+                'description': _str(attrs['description']),
+                'categories': _str(attrs['category']),
                 'data_source': 'EANData Open Database',
                 'barcode': barcode,
               };
@@ -586,7 +583,8 @@ class FoodProductApiService {
     final cleanBrand = brand?.trim() ?? '';
     final cleanBarcode = barcode?.replaceAll(RegExp(r'\D'), '') ?? '';
 
-    String normalize(String v) => v.replaceAll(RegExp(r'\D'), '').replaceFirst(RegExp(r'^0+'), '');
+    String normalize(String v) =>
+        v.replaceAll(RegExp(r'\D'), '').replaceFirst(RegExp(r'^0+'), '');
 
     final queries = <String>{
       if (cleanBarcode.isNotEmpty) cleanBarcode,
