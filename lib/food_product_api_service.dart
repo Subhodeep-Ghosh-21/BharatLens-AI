@@ -7,7 +7,7 @@ class FoodProductApiService {
   static const Duration _timeout = Duration(seconds: 6);
 
   static const Map<String, String> _headers = {
-    'User-Agent': 'PackSureAI/1.0 (Flutter mobile app; food safety screening)',
+    'User-Agent': 'BharatLensAI/1.0 (Flutter mobile app; food safety screening)',
     'Accept': 'application/json',
   };
 

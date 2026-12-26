@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
@@ -14,7 +15,7 @@ import 'package:vibration/vibration.dart';
 import 'barcode_scanner_screen.dart';
 import 'live_label_scanner_screen.dart';
 
-void main() => runApp(const PackSureApp());
+void main() => runApp(const BharatLensApp());
 
 ThemeData _buildTheme(Brightness brightness) {
   const seed = Color(0xFF0B5D6B);
@@ -91,17 +92,164 @@ ThemeData _buildTheme(Brightness brightness) {
   );
 }
 
-class PackSureApp extends StatelessWidget {
-  const PackSureApp({super.key});
+class BharatLensApp extends StatelessWidget {
+  const BharatLensApp({super.key});
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'PackSureAI',
+        title: 'BharatLens AI',
         debugShowCheckedModeBanner: false,
         theme: _buildTheme(Brightness.light),
         darkTheme: _buildTheme(Brightness.dark),
         themeMode: ThemeMode.system,
-        home: const PackSureHome(),
+        home: const BharatLensHome(),
+      );
+}
+
+class HealthProfile {
+  final String id;
+  final String relation;
+  final String name;
+  final String age;
+  final String height;
+  final String weight;
+  final String allergies;
+  final String bloodPressure;
+  final String cholesterol;
+  final String sugarLevel;
+  final String diet;
+
+  const HealthProfile({
+    required this.id,
+    this.relation = 'Self',
+    this.name = '',
+    this.age = '',
+    this.height = '',
+    this.weight = '',
+    this.allergies = '',
+    this.bloodPressure = '',
+    this.cholesterol = '',
+    this.sugarLevel = '',
+    this.diet = '',
+  });
+
+  static const List<String> relations = [
+    'Self',
+    'Son',
+    'Daughter',
+    'Wife',
+    'Husband',
+    'Father',
+    'Mother',
+    'Grandparent',
+    'Other',
+  ];
+
+  String get displayName => name.trim().isNotEmpty ? name.trim() : relation;
+
+  String get shortLabel {
+    final n = name.trim();
+    if (n.isEmpty) return relation;
+    final first = n.split(RegExp(r'\s+')).first;
+    return first.length > 10 ? '${first.substring(0, 9)}…' : first;
+  }
+
+  bool get hasDetails =>
+      name.trim().isNotEmpty ||
+      allergies.trim().isNotEmpty ||
+      bloodPressure.trim().isNotEmpty ||
+      cholesterol.trim().isNotEmpty ||
+      sugarLevel.trim().isNotEmpty ||
+      diet.trim().isNotEmpty;
+
+  String get summaryText {
+    final parts = <String>[];
+    if (allergies.trim().isNotEmpty) parts.add('Allergies: ${allergies.trim()}');
+    final bp = BarcodeScannerScreen.bloodPressureStatus(bloodPressure);
+    if (bloodPressure.trim().isNotEmpty) {
+      parts.add('BP ${bloodPressure.trim()}${bp.isNotEmpty ? ' ($bp)' : ''}');
+    }
+    final chol = BarcodeScannerScreen.cholesterolStatus(cholesterol);
+    if (cholesterol.trim().isNotEmpty) {
+      parts.add('Chol ${cholesterol.trim()}${chol.isNotEmpty ? ' ($chol)' : ''}');
+    }
+    final sug = BarcodeScannerScreen.bloodSugarStatus(sugarLevel);
+    if (sugarLevel.trim().isNotEmpty) {
+      parts.add('Sugar ${sugarLevel.trim()}${sug.isNotEmpty ? ' ($sug)' : ''}');
+    }
+    if (diet.trim().isNotEmpty && diet.toLowerCase() != 'none') {
+      parts.add(diet.trim());
+    }
+    return parts.isEmpty ? 'No health details added yet' : parts.join(' • ');
+  }
+
+  Map<String, String> toProfileMap() => {
+        'relation': relation,
+        'name': name.trim().isNotEmpty ? name.trim() : relation,
+        'age': age,
+        'height': height,
+        'weight': weight,
+        'allergies': allergies,
+        'bloodPressure': bloodPressure,
+        'cholesterol': cholesterol,
+        'sugarLevel': sugarLevel,
+        'diet': diet,
+      };
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'relation': relation,
+        'name': name,
+        'age': age,
+        'height': height,
+        'weight': weight,
+        'allergies': allergies,
+        'bloodPressure': bloodPressure,
+        'cholesterol': cholesterol,
+        'sugarLevel': sugarLevel,
+        'diet': diet,
+      };
+
+  factory HealthProfile.fromJson(Map<String, dynamic> json) => HealthProfile(
+        id: (json['id'] ?? '').toString().isNotEmpty
+            ? json['id'].toString()
+            : 'p_${DateTime.now().microsecondsSinceEpoch}',
+        relation: (json['relation'] ?? 'Self').toString(),
+        name: (json['name'] ?? '').toString(),
+        age: (json['age'] ?? '').toString(),
+        height: (json['height'] ?? '').toString(),
+        weight: (json['weight'] ?? '').toString(),
+        allergies: (json['allergies'] ?? '').toString(),
+        bloodPressure: (json['bloodPressure'] ?? '').toString(),
+        cholesterol: (json['cholesterol'] ?? '').toString(),
+        sugarLevel: (json['sugarLevel'] ?? '').toString(),
+        diet: (json['diet'] ?? '').toString(),
+      );
+
+  HealthProfile copyWith({
+    String? relation,
+    String? name,
+    String? age,
+    String? height,
+    String? weight,
+    String? allergies,
+    String? bloodPressure,
+    String? cholesterol,
+    String? sugarLevel,
+    String? diet,
+  }) =>
+      HealthProfile(
+        id: id,
+        relation: relation ?? this.relation,
+        name: name ?? this.name,
+        age: age ?? this.age,
+        height: height ?? this.height,
+        weight: weight ?? this.weight,
+        allergies: allergies ?? this.allergies,
+        bloodPressure: bloodPressure ?? this.bloodPressure,
+        cholesterol: cholesterol ?? this.cholesterol,
+        sugarLevel: sugarLevel ?? this.sugarLevel,
+        diet: diet ?? this.diet,
       );
 }
 
@@ -177,10 +325,10 @@ class _DetectedLabelRegion {
   });
 }
 
-class PackSureHome extends StatefulWidget {
-  const PackSureHome({super.key});
+class BharatLensHome extends StatefulWidget {
+  const BharatLensHome({super.key});
   @override
-  State<PackSureHome> createState() => _PackSureHomeState();
+  State<BharatLensHome> createState() => _BharatLensHomeState();
 }
 
 class _VoiceCommandItem {
@@ -197,7 +345,7 @@ class _VoiceCommandItem {
   });
 }
 
-class _PackSureHomeState extends State<PackSureHome>
+class _BharatLensHomeState extends State<BharatLensHome>
     with WidgetsBindingObserver {
   static const List<_VoiceCommandItem> _voiceCommands = [
     _VoiceCommandItem(
@@ -325,16 +473,23 @@ class _PackSureHomeState extends State<PackSureHome>
   String _lastSpokenText = '';
   final List<ScanResult> _history = [];
 
-  // User Profile fields
-  String _userName = '';
-  String _userAge = '';
-  String _userHeight = '';
-  String _userWeight = '';
-  String _userAllergies = '';
-  String _userBloodPressure = '';
-  String _userCholesterol = '';
-  String _userSugarLevel = '';
-  String _userDiet = '';
+  // Family Health Profiles (multiple profiles with active switcher)
+  List<HealthProfile> _profiles = [const HealthProfile(id: 'default_self')];
+  String _activeProfileId = 'default_self';
+
+  HealthProfile get _activeProfile {
+    for (final p in _profiles) {
+      if (p.id == _activeProfileId) return p;
+    }
+    return _profiles.first;
+  }
+
+  String get _userName => _activeProfile.name;
+  String get _userAllergies => _activeProfile.allergies;
+  String get _userBloodPressure => _activeProfile.bloodPressure;
+  String get _userCholesterol => _activeProfile.cholesterol;
+  String get _userSugarLevel => _activeProfile.sugarLevel;
+  String get _userDiet => _activeProfile.diet;
 
   @override
   void initState() {
@@ -381,15 +536,48 @@ class _PackSureHomeState extends State<PackSureHome>
     _locale = p.getString('locale') ?? 'en-US';
     _ttsOn = p.getBool('tts') ?? true;
     _voiceOn = p.getBool('voice') ?? true;
-    _userName = p.getString('user_name') ?? '';
-    _userAge = p.getString('user_age') ?? '';
-    _userHeight = p.getString('user_height') ?? '';
-    _userWeight = p.getString('user_weight') ?? '';
-    _userAllergies = p.getString('user_allergies') ?? '';
-    _userBloodPressure = p.getString('user_blood_pressure') ?? '';
-    _userCholesterol = p.getString('user_cholesterol') ?? '';
-    _userSugarLevel = p.getString('user_sugar_level') ?? '';
-    _userDiet = p.getString('user_diet') ?? '';
+
+    final rawProfiles = p.getString('health_profiles_json');
+    if (rawProfiles != null && rawProfiles.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawProfiles);
+        if (decoded is List && decoded.isNotEmpty) {
+          final loaded = decoded
+              .whereType<Map>()
+              .map((m) => HealthProfile.fromJson(Map<String, dynamic>.from(m)))
+              .toList();
+          if (loaded.isNotEmpty) {
+            _profiles = loaded;
+          }
+        }
+      } catch (_) {}
+    } else {
+      // Seamless migration from legacy single-profile keys.
+      _profiles = [
+        HealthProfile(
+          id: 'default_self',
+          relation: 'Self',
+          name: p.getString('user_name') ?? '',
+          age: p.getString('user_age') ?? '',
+          height: p.getString('user_height') ?? '',
+          weight: p.getString('user_weight') ?? '',
+          allergies: p.getString('user_allergies') ?? '',
+          bloodPressure: p.getString('user_blood_pressure') ?? '',
+          cholesterol: p.getString('user_cholesterol') ?? '',
+          sugarLevel: p.getString('user_sugar_level') ?? '',
+          diet: p.getString('user_diet') ?? '',
+        ),
+      ];
+    }
+
+    final savedActiveId = p.getString('active_profile_id');
+    if (savedActiveId != null &&
+        _profiles.any((prof) => prof.id == savedActiveId)) {
+      _activeProfileId = savedActiveId;
+    } else {
+      _activeProfileId = _profiles.first.id;
+    }
+
     if (mounted) setState(() {});
     await _configureTts();
   }
@@ -400,15 +588,59 @@ class _PackSureHomeState extends State<PackSureHome>
     await p.setString('locale', _locale);
     await p.setBool('tts', _ttsOn);
     await p.setBool('voice', _voiceOn);
-    await p.setString('user_name', _userName);
-    await p.setString('user_age', _userAge);
-    await p.setString('user_height', _userHeight);
-    await p.setString('user_weight', _userWeight);
-    await p.setString('user_allergies', _userAllergies);
-    await p.setString('user_blood_pressure', _userBloodPressure);
-    await p.setString('user_cholesterol', _userCholesterol);
-    await p.setString('user_sugar_level', _userSugarLevel);
-    await p.setString('user_diet', _userDiet);
+    await p.setString(
+      'health_profiles_json',
+      jsonEncode(_profiles.map((prof) => prof.toJson()).toList()),
+    );
+    await p.setString('active_profile_id', _activeProfileId);
+
+    // Keep legacy keys synced with the active profile.
+    final active = _activeProfile;
+    await p.setString('user_name', active.name);
+    await p.setString('user_age', active.age);
+    await p.setString('user_height', active.height);
+    await p.setString('user_weight', active.weight);
+    await p.setString('user_allergies', active.allergies);
+    await p.setString('user_blood_pressure', active.bloodPressure);
+    await p.setString('user_cholesterol', active.cholesterol);
+    await p.setString('user_sugar_level', active.sugarLevel);
+    await p.setString('user_diet', active.diet);
+  }
+
+  /// Re-evaluates the currently visible OCR scan result against the active profile.
+  void _reevaluateCurrentResult() {
+    final current = _result;
+    if (current == null) return;
+    final screened = _evaluateLabelForUser(
+      rawText: current.rawText,
+      ingredientsText: current.ingredientsText,
+      ingredientsList: current.ingredientsList,
+      allergenAdvice: current.allergenAdvice,
+      nutritionFacts: current.nutritionFacts,
+    );
+    _result = ScanResult(
+      rawText: current.rawText,
+      ignoredText: current.ignoredText,
+      productName: current.productName,
+      mrp: current.mrp,
+      quantity: current.quantity,
+      manufacturer: current.manufacturer,
+      dateInfo: current.dateInfo,
+      ingredientsText: current.ingredientsText,
+      ingredientsList: current.ingredientsList,
+      allergenAdvice: current.allergenAdvice,
+      nutritionFacts: current.nutritionFacts,
+      flaggedIngredients: screened.flagged,
+      found: current.found,
+      missing: current.missing,
+      evaluation: screened.evaluation,
+      labelBoxDetected: current.labelBoxDetected,
+      usedBlocks: current.usedBlocks,
+      totalBlocks: current.totalBlocks,
+      imagePath: current.imagePath,
+      labelBox: current.labelBox,
+      imageSize: current.imageSize,
+    );
   }
 
   Future<void> _configureTts() async {
@@ -744,7 +976,7 @@ class _PackSureHomeState extends State<PackSureHome>
     }
     await _savePrefs();
     await _configureTts();
-    await _say('$v selected. PackSureAI is ready.');
+    await _say('$v selected. BharatLens AI is ready.');
   }
 
   Future<void> _scan(ImageSource source) async {
@@ -946,7 +1178,7 @@ class _PackSureHomeState extends State<PackSureHome>
       if (byteData == null) return '';
 
       tempCrop = File(
-        '${Directory.systemTemp.path}${Platform.pathSeparator}packsure_crop_${DateTime.now().millisecondsSinceEpoch}.png',
+        '${Directory.systemTemp.path}${Platform.pathSeparator}bharatlens_crop_${DateTime.now().millisecondsSinceEpoch}.png',
       );
       await tempCrop.writeAsBytes(byteData.buffer.asUint8List(), flush: true);
 
@@ -1557,17 +1789,7 @@ class _PackSureHomeState extends State<PackSureHome>
   }
 
   Future<void> _openBarcodeScanner() async {
-    final profile = {
-      'name': _userName,
-      'age': _userAge,
-      'height': _userHeight,
-      'weight': _userWeight,
-      'allergies': _userAllergies,
-      'bloodPressure': _userBloodPressure,
-      'cholesterol': _userCholesterol,
-      'sugarLevel': _userSugarLevel,
-      'diet': _userDiet,
-    };
+    final profile = _activeProfile.toProfileMap();
 
     // Pause home voice listener while BarcodeScannerScreen uses its own mic.
     _inBarcodeScreen = true;
@@ -1785,13 +2007,7 @@ class _PackSureHomeState extends State<PackSureHome>
     }
   }
 
-  bool get _hasHealthProfile =>
-      _userName.trim().isNotEmpty ||
-      _userAllergies.trim().isNotEmpty ||
-      _userBloodPressure.trim().isNotEmpty ||
-      _userCholesterol.trim().isNotEmpty ||
-      _userSugarLevel.trim().isNotEmpty ||
-      _userDiet.trim().isNotEmpty;
+  bool get _hasHealthProfile => _activeProfile.hasDetails;
 
   List<String> get _activeProfileTags {
     final tags = <String>[];
@@ -1844,34 +2060,95 @@ class _PackSureHomeState extends State<PackSureHome>
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => _ProfileSheet(
-        initialName: _userName,
-        initialAge: _userAge,
-        initialHeight: _userHeight,
-        initialWeight: _userWeight,
-        initialAllergies: _userAllergies,
-        initialBloodPressure: _userBloodPressure,
-        initialCholesterol: _userCholesterol,
-        initialSugarLevel: _userSugarLevel,
-        initialDiet: _userDiet,
-        onSave: (data) async {
+      builder: (_) => _FamilyProfilesSheet(
+        profiles: _profiles,
+        activeProfileId: _activeProfileId,
+        onSelect: (profile) async {
           setState(() {
-            _userName = data['name'] ?? '';
-            _userAge = data['age'] ?? '';
-            _userHeight = data['height'] ?? '';
-            _userWeight = data['weight'] ?? '';
-            _userAllergies = data['allergies'] ?? '';
-            _userBloodPressure = data['bloodPressure'] ?? '';
-            _userCholesterol = data['cholesterol'] ?? '';
-            _userSugarLevel = data['sugarLevel'] ?? '';
-            _userDiet = data['diet'] ?? '';
+            _activeProfileId = profile.id;
+            _reevaluateCurrentResult();
+            _status = 'Active profile: ${profile.displayName} (${profile.relation}).';
           });
           await _savePrefs();
-          await _say('User profile saved successfully. Ready for personalized scanning.');
+          if (_result != null) {
+            await _say(
+              'Switched to ${profile.displayName}. ${_result!.evaluation.badgeTitle}. ${_result!.evaluation.message}',
+            );
+          } else {
+            await _say('Switched to ${profile.displayName}.');
+          }
+        },
+        onAdd: () => _openProfileEditor(null),
+        onEdit: (profile) => _openProfileEditor(profile),
+        onDelete: (profile) async {
+          if (_profiles.length <= 1) return;
+          setState(() {
+            _profiles.removeWhere((p) => p.id == profile.id);
+            if (_activeProfileId == profile.id) {
+              _activeProfileId = _profiles.first.id;
+              _reevaluateCurrentResult();
+            }
+          });
+          await _savePrefs();
+          await _say('Deleted ${profile.displayName}. Active profile is ${_activeProfile.displayName}.');
         },
       ),
     ).whenComplete(() => _sheetOpen = false);
-    if (!_voiceLoopActive) _say('User health profile screen opened.');
+    if (!_voiceLoopActive) {
+      _say('Family health profiles opened. Active profile: ${_activeProfile.displayName}.');
+    }
+  }
+
+  void _openProfileEditor(HealthProfile? existing) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _ProfileSheet(
+        isNew: existing == null,
+        initialRelation: existing?.relation ?? 'Son',
+        initialName: existing?.name ?? '',
+        initialAge: existing?.age ?? '',
+        initialHeight: existing?.height ?? '',
+        initialWeight: existing?.weight ?? '',
+        initialAllergies: existing?.allergies ?? '',
+        initialBloodPressure: existing?.bloodPressure ?? '',
+        initialCholesterol: existing?.cholesterol ?? '',
+        initialSugarLevel: existing?.sugarLevel ?? '',
+        initialDiet: existing?.diet ?? '',
+        onSave: (data) async {
+          final updated = HealthProfile(
+            id: existing?.id ?? 'p_${DateTime.now().microsecondsSinceEpoch}',
+            relation: data['relation'] ?? 'Other',
+            name: data['name'] ?? '',
+            age: data['age'] ?? '',
+            height: data['height'] ?? '',
+            weight: data['weight'] ?? '',
+            allergies: data['allergies'] ?? '',
+            bloodPressure: data['bloodPressure'] ?? '',
+            cholesterol: data['cholesterol'] ?? '',
+            sugarLevel: data['sugarLevel'] ?? '',
+            diet: data['diet'] ?? '',
+          );
+          setState(() {
+            if (existing == null) {
+              _profiles = [..._profiles, updated];
+              _activeProfileId = updated.id;
+            } else {
+              _profiles = _profiles
+                  .map((p) => p.id == existing.id ? updated : p)
+                  .toList();
+            }
+            _reevaluateCurrentResult();
+            _status =
+                'Active profile: ${updated.displayName} (${updated.relation}).';
+          });
+          await _savePrefs();
+          await _say(
+            '${updated.displayName} profile saved. Ready for personalized scanning.',
+          );
+        },
+      ),
+    );
   }
 
   void _showHistory() {
@@ -2060,9 +2337,10 @@ class _PackSureHomeState extends State<PackSureHome>
   Widget _buildHeroCard(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final tags = _activeProfileTags;
-    final greeting = _userName.trim().isNotEmpty
-        ? 'Hello, ${_userName.trim()}'
-        : 'PackSureAI Ready';
+    final active = _activeProfile;
+    final greeting = active.hasDetails
+        ? 'For ${active.displayName}'
+        : 'BharatLens AI Ready';
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -2213,13 +2491,13 @@ class _PackSureHomeState extends State<PackSureHome>
                   borderRadius: BorderRadius.circular(12),
                   onTap: _showProfileDialog,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
                       color: scheme.surface.withOpacity(0.95),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
-                      'Edit',
+                      _profiles.length > 1 ? 'Switch (${_profiles.length})' : 'Switch / Add',
                       style: TextStyle(
                         color: scheme.primary,
                         fontSize: 12,
@@ -2435,6 +2713,7 @@ class _PackSureHomeState extends State<PackSureHome>
 
     return Scaffold(
       appBar: AppBar(
+        titleSpacing: 12,
         title: Row(
           children: [
             Container(
@@ -2444,44 +2723,103 @@ class _PackSureHomeState extends State<PackSureHome>
                 borderRadius: BorderRadius.circular(10),
               ),
               child: const Icon(Icons.verified_user_rounded,
-                  color: Colors.white, size: 20),
+                  color: Colors.white, size: 19),
             ),
-            const SizedBox(width: 10),
-            const Text('PackSureAI'),
+            const SizedBox(width: 8),
+            const Flexible(
+              child: Text(
+                'BharatLens AI',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 18),
+              ),
+            ),
           ],
         ),
         actions: [
           IconButton(
             tooltip: 'Scan history',
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.all(6),
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
             onPressed: _showHistory,
-            icon: const Icon(Icons.history_rounded),
+            icon: const Icon(Icons.history_rounded, size: 22),
           ),
           IconButton(
             tooltip: 'Accessibility settings',
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.all(6),
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
             onPressed: _showSettings,
-            icon: const Icon(Icons.tune_rounded),
+            icon: const Icon(Icons.tune_rounded, size: 22),
           ),
-          IconButton(
-            tooltip: 'User health profile',
-            onPressed: _showProfileDialog,
-            icon: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                const Icon(Icons.person_outline_rounded),
-                if (!_hasHealthProfile)
-                  Positioned(
-                    right: -1,
-                    top: -1,
-                    child: Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: Colors.orange.shade600,
-                        shape: BoxShape.circle,
-                      ),
+          Padding(
+            padding: const EdgeInsets.only(left: 2, right: 8),
+            child: Semantics(
+              button: true,
+              label:
+                  'Switch family health profile. Currently ${_activeProfile.displayName} (${_activeProfile.relation}).',
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: _showProfileDialog,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: scheme.primaryContainer.withOpacity(0.75),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: scheme.primary.withOpacity(0.25),
                     ),
                   ),
-              ],
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Icon(
+                            Icons.person_rounded,
+                            size: 16,
+                            color: scheme.primary,
+                          ),
+                          if (!_hasHealthProfile)
+                            Positioned(
+                              right: -2,
+                              top: -2,
+                              child: Container(
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  color: Colors.orange.shade600,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(width: 4),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 72),
+                        child: Text(
+                          _activeProfile.shortLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: scheme.onPrimaryContainer,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        Icons.arrow_drop_down_rounded,
+                        size: 16,
+                        color: scheme.primary,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
         ],
@@ -2770,45 +3108,75 @@ class _PackSureHomeState extends State<PackSureHome>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Detected Label Box / Table status badge
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: r.labelBoxDetected
-                              ? Colors.teal.withOpacity(0.12)
-                              : Colors.amber.withOpacity(0.16),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              r.labelBoxDetected
-                                  ? Icons.crop_free_rounded
-                                  : Icons.warning_amber_rounded,
-                              size: 16,
+                      // Detected Label Box / Table status badge + Checked-For chip
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
                               color: r.labelBoxDetected
-                                  ? Colors.teal.shade800
-                                  : Colors.amber.shade900,
+                                  ? Colors.teal.withOpacity(0.12)
+                                  : Colors.amber.withOpacity(0.16),
+                              borderRadius: BorderRadius.circular(10),
                             ),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                r.labelBoxDetected
-                                    ? 'Label box detected (${r.usedBlocks}/${r.totalBlocks} blocks extracted)'
-                                    : 'Fallback region used — frame label box closer',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  r.labelBoxDetected
+                                      ? Icons.crop_free_rounded
+                                      : Icons.warning_amber_rounded,
+                                  size: 16,
                                   color: r.labelBoxDetected
-                                      ? Colors.teal.shade900
+                                      ? Colors.teal.shade800
                                       : Colors.amber.shade900,
                                 ),
-                              ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    r.labelBoxDetected
+                                        ? 'Label box (${r.usedBlocks}/${r.totalBlocks} blocks)'
+                                        : 'Fallback region — frame closer',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: r.labelBoxDetected
+                                          ? Colors.teal.shade900
+                                          : Colors.amber.shade900,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: scheme.primaryContainer.withOpacity(0.65),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.person_rounded,
+                                    size: 15, color: scheme.primary),
+                                const SizedBox(width: 5),
+                                Text(
+                                  'Checked for: ${_activeProfile.displayName}',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: scheme.onPrimaryContainer,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                       if (r.imagePath != null &&
                           r.labelBox != null &&
@@ -3122,7 +3490,7 @@ class _PackSureHomeState extends State<PackSureHome>
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Prototype disclaimer: PackSureAI uses OCR and open databases for basic screening only. Always verify critical label and allergen details manually.',
+                      'Prototype disclaimer: BharatLens AI uses OCR and open databases for basic screening only. Always verify critical label and allergen details manually.',
                       style: TextStyle(
                         fontSize: 12.5,
                         color: scheme.onSurfaceVariant,
@@ -3140,7 +3508,255 @@ class _PackSureHomeState extends State<PackSureHome>
   }
 }
 
+class _FamilyProfilesSheet extends StatelessWidget {
+  final List<HealthProfile> profiles;
+  final String activeProfileId;
+  final Future<void> Function(HealthProfile) onSelect;
+  final VoidCallback onAdd;
+  final void Function(HealthProfile) onEdit;
+  final Future<void> Function(HealthProfile) onDelete;
+
+  const _FamilyProfilesSheet({
+    required this.profiles,
+    required this.activeProfileId,
+    required this.onSelect,
+    required this.onAdd,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  IconData _relationIcon(String relation) {
+    switch (relation.toLowerCase()) {
+      case 'son':
+      case 'daughter':
+        return Icons.child_care_rounded;
+      case 'father':
+      case 'mother':
+      case 'grandparent':
+        return Icons.elderly_rounded;
+      case 'wife':
+      case 'husband':
+        return Icons.favorite_rounded;
+      default:
+        return Icons.person_rounded;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.78,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Family Health Profiles',
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleLarge
+                          ?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: scheme.primaryContainer,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      '${profiles.length} ${profiles.length == 1 ? 'profile' : 'profiles'}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onPrimaryContainer,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Tap any family member to switch. Scans check safety for the selected person.',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: profiles.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                  itemBuilder: (ctx, i) {
+                    final profile = profiles[i];
+                    final isActive = profile.id == activeProfileId;
+                    return Semantics(
+                      button: true,
+                      selected: isActive,
+                      label:
+                          '${profile.displayName} (${profile.relation}). ${isActive ? 'Currently selected.' : 'Tap to switch.'}',
+                      child: Material(
+                        color: isActive
+                            ? scheme.primaryContainer.withOpacity(0.55)
+                            : scheme.surface,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          side: BorderSide(
+                            color: isActive
+                                ? scheme.primary
+                                : scheme.outlineVariant.withOpacity(0.7),
+                            width: isActive ? 1.8 : 1.0,
+                          ),
+                        ),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: () async {
+                            Navigator.pop(ctx);
+                            await onSelect(profile);
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 10),
+                            child: Row(
+                              children: [
+                                CircleAvatar(
+                                  backgroundColor: isActive
+                                      ? scheme.primary
+                                      : scheme.surfaceContainerHighest,
+                                  child: Icon(
+                                    _relationIcon(profile.relation),
+                                    color: isActive
+                                        ? scheme.onPrimary
+                                        : scheme.onSurfaceVariant,
+                                    size: 20,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Flexible(
+                                            child: Text(
+                                              profile.displayName,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 15.5,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 7, vertical: 2),
+                                            decoration: BoxDecoration(
+                                              color: isActive
+                                                  ? scheme.primary
+                                                      .withOpacity(0.15)
+                                                  : scheme
+                                                      .surfaceContainerHighest,
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                            child: Text(
+                                              profile.relation,
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w700,
+                                                color: isActive
+                                                    ? scheme.primary
+                                                    : scheme.onSurfaceVariant,
+                                              ),
+                                            ),
+                                          ),
+                                          if (isActive) ...[
+                                            const SizedBox(width: 5),
+                                            Icon(Icons.check_circle_rounded,
+                                                size: 16,
+                                                color: scheme.primary),
+                                          ],
+                                        ],
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        profile.summaryText,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: scheme.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: 'Edit ${profile.displayName}',
+                                  icon: const Icon(Icons.edit_outlined, size: 20),
+                                  onPressed: () {
+                                    Navigator.pop(ctx);
+                                    onEdit(profile);
+                                  },
+                                ),
+                                if (profiles.length > 1)
+                                  IconButton(
+                                    tooltip: 'Delete ${profile.displayName}',
+                                    icon: Icon(
+                                      Icons.delete_outline_rounded,
+                                      size: 20,
+                                      color: Colors.red.shade600,
+                                    ),
+                                    onPressed: () async {
+                                      Navigator.pop(ctx);
+                                      await onDelete(profile);
+                                    },
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 14),
+              FilledButton.icon(
+                onPressed: () {
+                  Navigator.pop(context);
+                  onAdd();
+                },
+                icon: const Icon(Icons.person_add_alt_1_rounded),
+                label: const Text('Add Family Member'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ProfileSheet extends StatefulWidget {
+  final bool isNew;
+  final String initialRelation;
   final String initialName;
   final String initialAge;
   final String initialHeight;
@@ -3153,6 +3769,8 @@ class _ProfileSheet extends StatefulWidget {
   final Future<void> Function(Map<String, String>) onSave;
 
   const _ProfileSheet({
+    required this.isNew,
+    required this.initialRelation,
     required this.initialName,
     required this.initialAge,
     required this.initialHeight,
@@ -3191,11 +3809,15 @@ class _ProfileSheetState extends State<_ProfileSheet> {
   late final TextEditingController _cholesterol;
   late final TextEditingController _sugar;
 
+  late String _relation;
   late String _diet;
 
   @override
   void initState() {
     super.initState();
+    _relation = HealthProfile.relations.contains(widget.initialRelation)
+        ? widget.initialRelation
+        : 'Other';
     _name = TextEditingController(text: widget.initialName);
     _age = TextEditingController(text: widget.initialAge);
     _height = TextEditingController(text: widget.initialHeight);
@@ -3326,11 +3948,13 @@ class _ProfileSheetState extends State<_ProfileSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Health Profile',
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleLarge
-                      ?.copyWith(fontWeight: FontWeight.w800)),
+              Text(
+                widget.isNew ? 'Add Family Member' : 'Edit Health Profile',
+                style: Theme.of(context)
+                    .textTheme
+                    .titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w800),
+              ),
               const SizedBox(height: 4),
               Text(
                 'Used locally on your device for personalized allergy & nutrition checks.',
@@ -3339,13 +3963,34 @@ class _ProfileSheetState extends State<_ProfileSheet> {
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
+              Text(
+                'Relationship',
+                style: Theme.of(context)
+                    .textTheme
+                    .titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: HealthProfile.relations.map((rel) {
+                  return ChoiceChip(
+                    label: Text(rel),
+                    selected: _relation == rel,
+                    onSelected: (_) => setState(() => _relation = rel),
+                    visualDensity: VisualDensity.compact,
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 14),
               TextField(
                 controller: _name,
                 textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(
-                  labelText: 'Your Name',
-                  prefixIcon: Icon(Icons.person_outline_rounded),
+                decoration: InputDecoration(
+                  labelText: 'Name (e.g. $_relation\'s name)',
+                  prefixIcon: const Icon(Icons.person_outline_rounded),
                 ),
               ),
               const SizedBox(height: 12),
@@ -3485,6 +4130,7 @@ class _ProfileSheetState extends State<_ProfileSheet> {
               FilledButton.icon(
                 onPressed: () async {
                   final data = {
+                    'relation': _relation,
                     'name': _name.text.trim(),
                     'age': _age.text.trim(),
                     'height': _height.text.trim(),

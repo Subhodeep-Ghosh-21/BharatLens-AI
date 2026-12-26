@@ -21,7 +21,7 @@
     </queries>
 
     <application
-        android:label="PackSureAI"
+        android:label="BharatLens AI"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
 

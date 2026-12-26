@@ -1142,11 +1142,35 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen>
     final product = _product;
     final imageUrl = product?['image_front_url']?.toString();
     final evaluation = product != null ? _evaluateFoodForUser(product) : null;
+    final profileName = (widget.userProfile['name']?.trim().isNotEmpty == true)
+        ? widget.userProfile['name']!.trim()
+        : (widget.userProfile['relation']?.trim().isNotEmpty == true
+            ? widget.userProfile['relation']!.trim()
+            : '');
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Barcode Scanner'),
         actions: [
+          if (profileName.isNotEmpty)
+            Center(
+              child: Container(
+                margin: const EdgeInsets.only(right: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: scheme.primaryContainer.withOpacity(0.75),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Text(
+                  'For: $profileName',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: scheme.onPrimaryContainer,
+                  ),
+                ),
+              ),
+            ),
           IconButton(
             tooltip: _torchOn ? 'Turn flashlight off' : 'Turn flashlight on',
             onPressed: _toggleTorch,

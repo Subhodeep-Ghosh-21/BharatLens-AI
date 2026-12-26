@@ -1,6 +1,6 @@
-# PackSureAI 🛒🔊
+# BharatLens AI 🛒🔊
 
-**PackSureAI** is an accessible, voice-guided packaged-product label scanner and personalized food safety assistant designed for visually impaired, elderly, and health-conscious consumers. Built for **Smart India Hackathon (SIH) 2026**, the app combines live on-device AI label detection, two-stage cropped OCR & translation, multi-database barcode lookup, continuous multilingual hands-free voice control, and personalized health & allergy screening.
+**BharatLens AI** is an accessible, voice-guided packaged-product label scanner and personalized food safety assistant designed for visually impaired, elderly, and health-conscious consumers. Built for **Smart India Hackathon (SIH) 2026**, the app combines live on-device AI label detection, two-stage cropped OCR & translation, multi-database barcode lookup, continuous multilingual hands-free voice control, and personalized health & allergy screening.
 
 ---
 
@@ -106,7 +106,7 @@
 ## 📂 Project Structure
 
 ```text
-packsureai/
+bharatlens_ai/
 ├── android/                            # Native Android config, permissions & <queries>
 ├── lib/
 │   ├── main.dart                       # Home UI, two-stage ROI OCR, continuous voice control & health profile
@@ -130,8 +130,8 @@ packsureai/
 
 1. **Clone the Repository**:
    ```bash
-   git clone https://github.com/Subhodeep-Ghosh-21/PackSureAI.git
-   cd packsureai
+   git clone https://github.com/Subhodeep-Ghosh-21/BharatLens-AI.git
+   cd bharatlens_ai
    ```
 
 2. **Install Dependencies**:
